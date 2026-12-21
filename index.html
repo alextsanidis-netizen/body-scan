@@ -135,7 +135,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div><label for="pLast">Επώνυμο *</label><input id="pLast" autocomplete="off"></div>
     <div><label for="pDob">Ημερομηνία γέννησης</label><input id="pDob" type="date"></div>
     <div><label for="pSex">Φύλο</label><select id="pSex"><option value="">—</option><option>Γυναίκα</option><option>Άνδρας</option></select></div>
-    <div><label for="pHeight">Ύψος (cm)</label><input id="pHeight" inputmode="decimal" placeholder="π.χ. 180"></div>
+    <div><label for="pHeight">Ύψος (cm)</label><input id="pHeight" inputmode="decimal" placeholder="σε εκατοστά, π.χ. 180"></div>
     <div><label for="pPhone">Τηλέφωνο</label><input id="pPhone" inputmode="tel"></div>
   </div>
   <label for="pNotes">Σημειώσεις (στόχος, ιστορικό, διατροφικές συνήθειες)</label><textarea id="pNotes"></textarea>
@@ -215,7 +215,7 @@ function bmiClass(b,age){if(b==null)return null;
   if(b<25)return{t:'Φυσιολογικό',s:'ok'};if(b<30)return{t:'Υπέρβαρο',s:'warn'};if(b<35)return{t:'Παχυσαρκία Ι',s:'bad'};if(b<40)return{t:'Παχυσαρκία ΙΙ',s:'bad'};return{t:'Παχυσαρκία ΙΙΙ',s:'bad'};}
 
 /* ---------- υπολογισμοί μιας μέτρησης ---------- */
-HS.derive=function(m){const d={},w=num(m.weight),hc=num(m.height),h=hc?hc/100:null,age=num(m.age),sex=sexKey(m.sex),fat=num(m.fat);
+HS.derive=function(m){const d={},w=num(m.weight),hc0=num(m.height),hc=hc0!=null&&hc0<3?hc0*100:hc0,h=hc?hc/100:null,age=num(m.age),sex=sexKey(m.sex),fat=num(m.fat);
   d.w=w;d.h=hc;d.age=age;d.sex=sex;d.fat=fat;
   d.bmi=w&&h?w/(h*h):null;d.bmiC=bmiClass(d.bmi,age);
   d.wLo=h?18.5*h*h:null;d.wHi=h?24.9*h*h:null;
@@ -619,7 +619,7 @@ HS.live=function(){const box=document.getElementById('bia_live');if(!box)return;
   if(d.hyd!=null)p.push(`Ενυδάτωση άλιπης μάζας <b>${fmt(d.hyd)}%</b> <span class="muted">(αναμενόμενο ≈73%)</span>`);
   const miss=[];if(!d.sex)miss.push('φύλο');if(d.age==null)miss.push('ηλικία');if(!d.h)miss.push('ύψος');if(!d.w)miss.push('βάρος');
   box.innerHTML=(p.length?p.join('<br>'):'Οι υπολογισμοί εμφανίζονται εδώ καθώς συμπληρώνεις.')+(miss.length?`<div class="muted" style="margin-top:4px">Για πλήρεις υπολογισμούς λείπει: ${miss.join(', ')}</div>`:'');};
-HS.saveForm=function(){const ctx=CTX[FORM.key];const o=readForm();if(o.weight==null)return HS.toast(ctx,'Συμπλήρωσε τουλάχιστον το βάρος');
+HS.saveForm=function(){const ctx=CTX[FORM.key];const o=readForm();if(o.height!=null&&o.height<3)o.height=Math.round(o.height*100);if(o.weight==null)return HS.toast(ctx,'Συμπλήρωσε τουλάχιστον το βάρος');
   if(o.fat!=null&&(o.fat<2||o.fat>75))return HS.toast(ctx,'Το λίπος % φαίνεται λάθος');if(o.height!=null&&(o.height<90||o.height>230))return HS.toast(ctx,'Το ύψος να είναι σε cm (π.χ. 155)');
   const list=(ctx.list()||[]).slice();const i=FORM.id?list.findIndex(x=>x.id===FORM.id):-1;
   const rec=Object.assign(i>=0?{id:list[i].id,created:list[i].created}:{id:uid(),created:new Date().toISOString()},o);if(ctx.by)rec.by=ctx.by();
@@ -734,6 +734,7 @@ const KEY='hs_bia_v1';
 const $=id=>document.getElementById(id);
 const {esc,fmtD,ageAt,uid}=HSBIA.util;
 let DB=load(),CUR=null;
+(function(){let ch=0;DB.patients.forEach(p=>{const h=HSBIA.util.num(p.height);if(h!=null&&h<3){p.height=Math.round(h*100);ch=1;}});if(ch)save();})();
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.patients)){d.settings=d.settings||{};return d;}}catch(e){}return {patients:[],settings:{}};}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){toast('Η συσκευή δεν αποθηκεύει — κατέβασε αντίγραφο');}}
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1900);}
@@ -776,7 +777,7 @@ function openPatient(id){const p=id?pat(id):null;$('mPatT').textContent=p?'Στ�
   $('pId').value=p?p.id:'';[['pFirst','first'],['pLast','last'],['pDob','dob'],['pSex','sex'],['pHeight','height'],['pPhone','phone'],['pNotes','notes']].forEach(([e,k])=>$(e).value=p?(p[k]??''):'');openM('mPat');setTimeout(()=>$('pFirst').focus(),50);}
 function savePatient(){const first=$('pFirst').value.trim(),last=$('pLast').value.trim();if(!first&&!last)return toast('Συμπλήρωσε όνομα');
   const id=$('pId').value||uid();const p=pat(id)||{id,created:new Date().toISOString(),bia:[]};
-  const h=HSBIA.util.num($('pHeight').value);
+  let h=HSBIA.util.num($('pHeight').value);if(h!=null&&h<3)h=Math.round(h*100);
   Object.assign(p,{first,last,dob:$('pDob').value,sex:$('pSex').value,height:h||'',phone:$('pPhone').value.trim(),notes:$('pNotes').value});
   if(!pat(id))DB.patients.push(p);save();closeM('mPat');toast('Αποθηκεύτηκε');openP(id);}
 function delPatient(){const p=pat($('pId').value);if(!p)return;if(!confirm(`Διαγραφή του/της ${pname(p)} και όλων των μετρήσεων; Δεν αναιρείται.`))return;
