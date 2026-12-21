@@ -257,6 +257,8 @@ const CSS=`
 .bia-sec{margin:16px 0 4px;font-weight:800;font-size:13.5px}
 .bia-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}.bia-g5{display:grid;grid-template-columns:repeat(5,1fr);gap:0 8px}
 @media(max-width:560px){.bia-g3{grid-template-columns:1fr 1fr}.bia-g5{grid-template-columns:1fr 1fr 1fr}}
+.bia-bad{border-color:#ff3b30!important;box-shadow:0 0 0 3px rgba(255,59,48,.25),0 0 14px rgba(255,59,48,.45)!important;color:#ffd7d3!important}
+.bia-err{color:#ff4a3d;font-size:12px;font-weight:700;margin-top:4px;line-height:1.3}
 .bia-help{font-size:12px;color:var(--muted,#667085);margin-top:4px}
 .bia-unit{display:flex;gap:6px}.bia-unit select{width:auto;flex:0 0 74px}
 details.bia-more{margin-top:12px;border:1px dashed var(--line,#dde2ea);border-radius:14px;padding:4px 12px 10px}
@@ -565,7 +567,7 @@ const SEG=[['tM','Κορμός'],['raM','Δεξί χέρι'],['laM','Αριστ�
 let FORM=null;
 function ensureModal(){let el=document.getElementById('mBia');if(el)return el;el=document.createElement('div');el.className='modal-bg';el.id='mBia';
   el.onclick=e=>{if(e.target===el)HS.closeForm();};el.innerHTML='<div class="modal" id="mBiaBody"></div>';document.body.appendChild(el);return el;}
-HS.openForm=function(key,id){const ctx=CTX[key];injectCSS();const P=ctx.person()||{};const list=sorted(ctx);const m=id?list.find(x=>x.id===id):null;const last=list[list.length-1]||{};
+HS.openForm=function(key,id){_strict=false;const ctx=CTX[key];injectCSS();const P=ctx.person()||{};const list=sorted(ctx);const m=id?list.find(x=>x.id===id):null;const last=list[list.length-1]||{};
   const v=m||{date:todayISO(),height:P.height||last.height||'',sex:P.sex||last.sex||'',waterU:last.waterU||'%',clothes:last.clothes||''};
   if(!m){v.age=P.dob?ageAt(P.dob,v.date):(P.age??'');}
   FORM={key,id:m?m.id:null};const S=v.seg||{};const val=k=>esc(v[k]??'');
@@ -610,7 +612,7 @@ function readForm(){const o={date:gv('bia_date')||todayISO(),sex:gv('bia_sex'),m
   const seg={};[...SEG.map(s=>s[0]),...SEG.map(s=>s[0].replace('M','F'))].forEach(k=>{const n=num(gv('bia_s_'+k));if(n!=null)seg[k]=n;});if(Object.keys(seg).length)o.seg=seg;
   for(const k in o)if(o[k]===null||o[k]==='')delete o[k];return o;}
 HS.dateChanged=function(){const a=document.getElementById('bia_age');if(a&&a.dataset.dob){const x=ageAt(a.dataset.dob,gv('bia_date'));if(x!=null)a.value=x;}HS.live();};
-HS.live=function(){const box=document.getElementById('bia_live');if(!box)return;const d=HS.derive(readForm());const p=[];
+HS.live=function(){const box=document.getElementById('bia_live');if(!box)return;const _o=readForm();if(_o.height!=null&&_o.height<3)_o.height*=100;showErr(validate(_o,_strict));const d=HS.derive(_o);const p=[];
   if(d.bmi!=null)p.push(`BMI <b>${fmt(d.bmi)}</b> ${st(d.bmiC)}`);
   if(d.fatKg!=null)p.push(`Λιπώδης μάζα <b>${fmt(d.fatKg)} kg</b> · Άλιπη <b>${fmt(d.ffm)} kg</b>`);
   if(d.fatC)p.push(`Λίπος ${fmt(d.fat)}% ${st(d.fatC)} <span class="muted">(φυσιολογικό ${d.fr.lo}–${d.fr.hi}%)</span>`);
@@ -619,7 +621,23 @@ HS.live=function(){const box=document.getElementById('bia_live');if(!box)return;
   if(d.hyd!=null)p.push(`Ενυδάτωση άλιπης μάζας <b>${fmt(d.hyd)}%</b> <span class="muted">(αναμενόμενο ≈73%)</span>`);
   const miss=[];if(!d.sex)miss.push('φύλο');if(d.age==null)miss.push('ηλικία');if(!d.h)miss.push('ύψος');if(!d.w)miss.push('βάρος');
   box.innerHTML=(p.length?p.join('<br>'):'Οι υπολογισμοί εμφανίζονται εδώ καθώς συμπληρώνεις.')+(miss.length?`<div class="muted" style="margin-top:4px">Για πλήρεις υπολογισμούς λείπει: ${miss.join(', ')}</div>`:'');};
-HS.saveForm=function(){const ctx=CTX[FORM.key];const o=readForm();if(o.height!=null&&o.height<3)o.height=Math.round(o.height*100);if(o.weight==null)return HS.toast(ctx,'Συμπλήρωσε τουλάχιστον το βάρος');
+
+/* ---- έλεγχος τιμών: τα λάθος πεδία κοκκινίζουν ---- */
+const LIM={weight:[20,300,'kg'],height:[90,230,'cm'],age:[5,110,'έτη'],fat:[2,75,'%'],muscle:[10,150,'kg'],bone:[0.5,8,'kg'],visc:[1,59,''],bmr:[600,4000,'kcal'],dci:[800,8000,'kcal'],metAge:[12,99,'έτη'],phys:[1,9,''],waist:[40,200,'cm'],clothes:[0,5,'kg']};
+function validate(o,strict){const e={};
+  if(strict&&o.weight==null)e.weight='Συμπλήρωσε το βάρος';
+  for(const k in LIM){const v=o[k];if(v==null)continue;const [lo,hi,u]=LIM[k];if(v<lo||v>hi)e[k]=`Εκτός ορίων (${String(lo).replace('.',',')}–${hi}${u?' '+u:''})`;}
+  if(o.water!=null){if(o.waterU==='kg'){if(o.weight!=null&&o.water>=o.weight)e.water='Το νερό δεν μπορεί να ξεπερνά το βάρος';}else if(o.water<20||o.water>80)e.water='Εκτός ορίων (20–80 %) — μήπως είναι σε kg;';}
+  if(o.weight!=null&&o.muscle!=null&&o.muscle>=o.weight&&!e.muscle)e.muscle='Η μυϊκή μάζα δεν μπορεί να ξεπερνά το βάρος';
+  if(o.weight!=null&&o.bone!=null&&o.bone>=o.weight*0.2&&!e.bone)e.bone='Πολύ μεγάλη τιμή για οστική μάζα';
+  if(o.fat!=null&&o.muscle!=null&&o.bone!=null&&o.weight!=null&&!e.fat&&!e.muscle){const sum=o.weight*o.fat/100+o.muscle+o.bone;if(Math.abs(sum-o.weight)>o.weight*0.08)e.muscle='Λίπος + μύες + οστά δεν «κάνουν» το βάρος — έλεγξε τις τιμές';}
+  if(!o.sex&&strict)e.sex='Διάλεξε φύλο';
+  return e;}
+function showErr(e){document.querySelectorAll('#mBia .bia-bad').forEach(x=>x.classList.remove('bia-bad'));document.querySelectorAll('#mBia .bia-err').forEach(x=>x.remove());
+  Object.entries(e).forEach(([k,m])=>{const el=document.getElementById('bia_'+k);if(!el)return;el.classList.add('bia-bad');const box=el.closest('.bia-unit')||el;const d=document.createElement('div');d.className='bia-err';d.textContent=m;box.insertAdjacentElement('afterend',d);});}
+let _strict=false;
+HS.saveForm=function(){const ctx=CTX[FORM.key];const o=readForm();if(o.height!=null&&o.height<3)o.height=Math.round(o.height*100);
+  {_strict=true;const e=validate(o,true);showErr(e);const k=Object.keys(e);if(k.length){const el=document.getElementById('bia_'+k[0]);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});}return HS.toast(ctx,k.length===1?'Διόρθωσε το πεδίο με κόκκινο':`Διόρθωσε τα ${k.length} πεδία με κόκκινο`);}}if(o.weight==null)return HS.toast(ctx,'Συμπλήρωσε τουλάχιστον το βάρος');
   if(o.fat!=null&&(o.fat<2||o.fat>75))return HS.toast(ctx,'Το λίπος % φαίνεται λάθος');if(o.height!=null&&(o.height<90||o.height>230))return HS.toast(ctx,'Το ύψος να είναι σε cm (π.χ. 155)');
   const list=(ctx.list()||[]).slice();const i=FORM.id?list.findIndex(x=>x.id===FORM.id):-1;
   const rec=Object.assign(i>=0?{id:list[i].id,created:list[i].created}:{id:uid(),created:new Date().toISOString()},o);if(ctx.by)rec.by=ctx.by();
@@ -737,7 +755,7 @@ let DB=load(),CUR=null;
 (function(){let ch=0;DB.patients.forEach(p=>{const h=HSBIA.util.num(p.height);if(h!=null&&h<3){p.height=Math.round(h*100);ch=1;}});if(ch)save();})();
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.patients)){d.settings=d.settings||{};return d;}}catch(e){}return {patients:[],settings:{}};}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){toast('Η συσκευή δεν αποθηκεύει — κατέβασε αντίγραφο');}}
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1900);}
+function toast(m){const t=$('toast');t.textContent=m;t.style.background=/^(Διόρθωσε|Συμπλήρωσε|Το |Λάθος)/.test(m)?'linear-gradient(135deg,#c81414,#ff3b30)':'';t.style.color=t.style.background?'#fff':'';t.style.boxShadow=t.style.background?'0 0 20px rgba(255,59,48,.6)':'';t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1900);}
 function openM(id){$(id).classList.add('open');}function closeM(id){$(id).classList.remove('open');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=[...document.querySelectorAll('.modal-bg.open')];if(o.length)o[o.length-1].classList.remove('open');}});
 const pat=id=>DB.patients.find(p=>p.id===id);
@@ -775,7 +793,13 @@ function renderMain(){const p=CUR&&pat(CUR);$('wrap').classList.toggle('nodb',!D
 
 function openPatient(id){const p=id?pat(id):null;$('mPatT').textContent=p?'Στοιχεία πελάτη':'Νέος πελάτης';$('pDel').hidden=!p;
   $('pId').value=p?p.id:'';[['pFirst','first'],['pLast','last'],['pDob','dob'],['pSex','sex'],['pHeight','height'],['pPhone','phone'],['pNotes','notes']].forEach(([e,k])=>$(e).value=p?(p[k]??''):'');openM('mPat');setTimeout(()=>$('pFirst').focus(),50);}
-function savePatient(){const first=$('pFirst').value.trim(),last=$('pLast').value.trim();if(!first&&!last)return toast('Συμπλήρωσε όνομα');
+function pErr(id,m){const el=$(id);el.classList.add('bia-bad');const d=document.createElement('div');d.className='bia-err';d.textContent=m;el.insertAdjacentElement('afterend',d);}
+function savePatient(){document.querySelectorAll('#mPat .bia-bad').forEach(x=>x.classList.remove('bia-bad'));document.querySelectorAll('#mPat .bia-err').forEach(x=>x.remove());
+  const first=$('pFirst').value.trim(),last=$('pLast').value.trim();let bad=0;
+  if(!first){pErr('pFirst','Συμπλήρωσε όνομα');bad++;}
+  {let hh=HSBIA.util.num($('pHeight').value);if(hh!=null&&hh<3)hh*=100;if(hh!=null&&(hh<90||hh>230)){pErr('pHeight','Ύψος σε εκατοστά, π.χ. 180');bad++;}}
+  if($('pDob').value&&(new Date($('pDob').value)>new Date()||$('pDob').value<'1900')){pErr('pDob','Λάθος ημερομηνία γέννησης');bad++;}
+  if(bad)return toast('Διόρθωσε τα πεδία με κόκκινο');
   const id=$('pId').value||uid();const p=pat(id)||{id,created:new Date().toISOString(),bia:[]};
   let h=HSBIA.util.num($('pHeight').value);if(h!=null&&h<3)h=Math.round(h*100);
   Object.assign(p,{first,last,dob:$('pDob').value,sex:$('pSex').value,height:h||'',phone:$('pPhone').value.trim(),notes:$('pNotes').value});
